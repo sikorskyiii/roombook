@@ -16,6 +16,8 @@ const bookingInclude = {
   room: { select: { id: true, number: true, building: true, capacity: true } },
 } as const;
 
+const STUDENT_LIMIT_LOCK = 1;
+
 @Injectable()
 export class BookingsService {
   constructor(
@@ -29,32 +31,36 @@ export class BookingsService {
 
     const startsAt = new Date(dto.startsAt);
     const endsAt = new Date(dto.endsAt);
-    const now = this.rules.now();
-
-    const activeBookingsCount =
-      user.role === Role.STUDENT
-        ? await this.prisma.booking.count({
-            where: { userId: user.id, status: BookingStatus.ACTIVE, endsAt: { gt: now } },
-          })
-        : 0;
-
-    const violations = this.rules.validate({
-      startsAt,
-      endsAt,
-      role: user.role,
-      roomCapacity: room.capacity,
-      activeBookingsCount,
-    });
-    if (violations.length > 0) {
-      throw new UnprocessableEntityException({
-        statusCode: 422,
-        message: 'Порушено правила бронювання',
-        violations,
-      });
-    }
 
     try {
       return await this.prisma.$transaction(async (tx) => {
+        let activeBookingsCount = 0;
+        if (user.role === Role.STUDENT) {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(${STUDENT_LIMIT_LOCK}::int, ${user.id}::int)`;
+          activeBookingsCount = await tx.booking.count({
+            where: {
+              userId: user.id,
+              status: BookingStatus.ACTIVE,
+              endsAt: { gt: this.rules.now() },
+            },
+          });
+        }
+
+        const violations = this.rules.validate({
+          startsAt,
+          endsAt,
+          role: user.role,
+          roomCapacity: room.capacity,
+          activeBookingsCount,
+        });
+        if (violations.length > 0) {
+          throw new UnprocessableEntityException({
+            statusCode: 422,
+            message: 'Порушено правила бронювання',
+            violations,
+          });
+        }
+
         const conflict = await tx.booking.findFirst({
           where: {
             roomId: room.id,
