@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import path from 'node:path';
 
 export const WEB_URL = process.env.WEB_URL ?? 'http://localhost:3000';
 export const API_URL = process.env.API_URL ?? 'http://localhost:3001';
@@ -13,6 +14,13 @@ export default defineConfig({
     ['list'],
     ['html', { open: 'never' }],
     ['junit', { outputFile: 'test-results/junit.xml' }],
+    [
+      'allure-playwright',
+      {
+        resultsDir: path.join(__dirname, '../allure-results'),
+        globalLabels: { epic: 'E2E · UI', layer: 'e2e' },
+      },
+    ],
   ],
   use: {
     baseURL: WEB_URL,
