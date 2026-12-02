@@ -1,0 +1,59 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum BookingStatus {
+  ACTIVE
+  CANCELLED
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
+  passwordHash String
+  fullName     String
+  role         Role      @default(STUDENT)
+  createdAt    DateTime  @default(now())
+  bookings     Booking[]
+}
+
+model Room {
+  id           Int       @id @default(autoincrement())
+  number       String
+  building     String
+  capacity     Int
+  hasProjector Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  bookings     Booking[]
+
+  @@unique([building, number])
+}
+
+model Booking {
+  id          Int           @id @default(autoincrement())
+  roomId      Int
+  userId      Int
+  startsAt    DateTime      @db.Timestamptz(3)
+  endsAt      DateTime      @db.Timestamptz(3)
+  purpose     String?
+  status      BookingStatus @default(ACTIVE)
+  createdAt   DateTime      @default(now())
+  cancelledAt DateTime?
+  room        Room          @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([roomId, startsAt])
+  @@index([userId, status])
+}
