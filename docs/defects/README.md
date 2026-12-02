@@ -11,7 +11,7 @@
 | [BUG-07](BUG-07.md) ([#7](https://github.com/sikorskyiii/roombook/issues/7))   | Неіснуючий тег trivy-action                                    | Major    | P1       | Конфігурація CI      | f34f7df   | Closed               |
 | [BUG-08](BUG-08.md) ([#8](https://github.com/sikorskyiii/roombook/issues/8))   | CodeQL не завантажує SARIF                                     | Minor    | P2       | Конфігурація CI      | 1dd8f93   | Closed               |
 | [BUG-09](BUG-09.md) ([#9](https://github.com/sikorskyiii/roombook/issues/9))   | CSP з 'unsafe-inline' у script-src                             | Minor    | P3       | DAST (ZAP)           | —         | Open (risk accepted) |
-| [BUG-10](BUG-10.md) ([#10](https://github.com/sikorskyiii/roombook/issues/10)) | Час без часового поясу зсувається                              | Major    | P1       | Ревʼю коду, API-тест | PR        | In review            |
-| [BUG-11](BUG-11.md) ([#11](https://github.com/sikorskyiii/roombook/issues/11)) | Паралельні запити обходять ліміт студента                      | Major    | P2       | Ревʼю коду, API-тест | PR        | In review            |
+| [BUG-10](BUG-10.md) ([#10](https://github.com/sikorskyiii/roombook/issues/10)) | Час без часового поясу зсувається                              | Major    | P1       | Ревʼю коду, API-тест | 11518a9   | Closed (PR #12)      |
+| [BUG-11](BUG-11.md) ([#11](https://github.com/sikorskyiii/roombook/issues/11)) | Паралельні запити обходять ліміт студента                      | Major    | P2       | Ревʼю коду, API-тест | 1baca63   | Closed (PR #12)      |
 
 Життєвий цикл: New → Open → In progress → Fixed (коміт `fix(...)`) → Verified (зелений прогін CI зі стадією, яка виявила дефект) → Closed. Відкладені дефекти мають мітку `risk-accepted`.
