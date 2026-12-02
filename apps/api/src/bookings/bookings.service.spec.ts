@@ -23,7 +23,9 @@ const dto = {
 
 function setup(violations: BookingRuleViolation[] = []) {
   const tx = {
+    $executeRaw: jest.fn().mockResolvedValue(1),
     booking: {
+      count: jest.fn().mockResolvedValue(0),
       findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({ id: 99 }),
     },
@@ -31,7 +33,6 @@ function setup(violations: BookingRuleViolation[] = []) {
   const prisma = {
     room: { findUnique: jest.fn().mockResolvedValue(room) },
     booking: {
-      count: jest.fn().mockResolvedValue(0),
       findUnique: jest.fn(),
       findMany: jest.fn().mockResolvedValue([]),
       update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 5, ...data })),
@@ -61,20 +62,26 @@ describe('BookingsService.create', () => {
     await expect(service.create(teacher, dto)).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('TC-BS-03: counts active bookings only for students', async () => {
-    const { service, prisma, rules } = setup();
-    prisma.booking.count.mockResolvedValue(2);
+  it('TC-BS-03: counts active bookings only for students, under a per-user lock', async () => {
+    const { service, tx, rules } = setup();
+    tx.booking.count.mockResolvedValue(2);
     await service.create(student, dto);
-    expect(prisma.booking.count).toHaveBeenCalledWith({
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(tx.$executeRaw.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.booking.count.mock.invocationCallOrder[0],
+    );
+    expect(tx.booking.count).toHaveBeenCalledWith({
       where: { userId: 1, status: BookingStatus.ACTIVE, endsAt: { gt: NOW } },
     });
     expect(rules.validate).toHaveBeenCalledWith(
       expect.objectContaining({ activeBookingsCount: 2 }),
     );
 
-    prisma.booking.count.mockClear();
+    tx.booking.count.mockClear();
+    tx.$executeRaw.mockClear();
     await service.create(teacher, dto);
-    expect(prisma.booking.count).not.toHaveBeenCalled();
+    expect(tx.booking.count).not.toHaveBeenCalled();
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
   });
 
   it('TC-BS-04: 422 with violation codes when rules fail', async () => {

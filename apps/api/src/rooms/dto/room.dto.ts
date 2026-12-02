@@ -1,15 +1,7 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import {
-  IsBoolean,
-  IsInt,
-  IsISO8601,
-  IsOptional,
-  IsString,
-  Length,
-  Max,
-  Min,
-} from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
+import { IsIsoDateTimeWithOffset } from '../../common/iso-date-time.decorator';
 
 const toBoolean = ({ value }: { value: unknown }) =>
   value === 'true' ? true : value === 'false' ? false : value;
@@ -41,11 +33,11 @@ export class UpdateRoomDto extends PartialType(CreateRoomDto) {}
 
 export class AvailableRoomsQuery {
   @ApiProperty({ example: '2030-03-05T08:00:00.000Z' })
-  @IsISO8601({ strict: true })
+  @IsIsoDateTimeWithOffset()
   startsAt!: string;
 
   @ApiProperty({ example: '2030-03-05T09:30:00.000Z' })
-  @IsISO8601({ strict: true })
+  @IsIsoDateTimeWithOffset()
   endsAt!: string;
 
   @ApiPropertyOptional({ example: 20 })
@@ -65,11 +57,11 @@ export class AvailableRoomsQuery {
 export class ScheduleQuery {
   @ApiPropertyOptional({ description: 'Початок періоду (за замовчуванням — зараз)' })
   @IsOptional()
-  @IsISO8601({ strict: true })
+  @IsIsoDateTimeWithOffset()
   from?: string;
 
   @ApiPropertyOptional({ description: 'Кінець періоду (за замовчуванням — +7 днів)' })
   @IsOptional()
-  @IsISO8601({ strict: true })
+  @IsIsoDateTimeWithOffset()
   to?: string;
 }
