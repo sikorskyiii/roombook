@@ -46,16 +46,21 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @roombook/api exec prisma generate
       - run: pnpm --filter @roombook/api test:cov
+      - run: pnpm --filter @roombook/web test:cov
       - name: Coverage summary
         if: always()
         run: |
-          echo "### Unit coverage (api)" >> "$GITHUB_STEP_SUMMARY"
-          node -e "const s=require('./apps/api/coverage/unit/coverage-summary.json').total;for(const k of ['lines','branches','functions'])console.log('- '+k+': '+s[k].pct+'%')" >> "$GITHUB_STEP_SUMMARY"
+          for f in apps/api/coverage/unit apps/web/coverage; do
+            echo "### Unit coverage: $f" >> "$GITHUB_STEP_SUMMARY"
+            node -e "const s=require('./$f/coverage-summary.json').total;for(const k of ['lines','branches','functions'])console.log('- '+k+': '+s[k].pct+'%')" >> "$GITHUB_STEP_SUMMARY" || true
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: coverage-unit
-          path: apps/api/coverage/unit
+          path: |
+            apps/api/coverage/unit
+            apps/web/coverage
 
   api-e2e:
     name: API integration tests (PostgreSQL)
@@ -120,16 +125,25 @@ jobs:
     needs: [unit, api-e2e]
     steps:
       - uses: actions/checkout@v4
-      - name: Build api image
-        run: docker build -f apps/api/Dockerfile -t roombook-api:${{ github.sha }} .
-      - name: Trivy scan
+      - name: Build images
+        run: |
+          docker build -f apps/api/Dockerfile -t roombook-api:${{ github.sha }} .
+          docker build -f apps/web/Dockerfile -t roombook-web:${{ github.sha }} .
+      - name: Trivy scan (api)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: roombook-api:${{ github.sha }}
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: '1'
-      - name: Smoke test container
+      - name: Trivy scan (web)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: roombook-web:${{ github.sha }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: Smoke test containers
         run: |
           docker network create rb
           docker run -d --name db --network rb -e POSTGRES_USER=roombook -e POSTGRES_PASSWORD=roombook -e POSTGRES_DB=roombook postgres:16-alpine
@@ -138,5 +152,9 @@ jobs:
           docker run -d --name api --network rb -p 3001:3001 \
             -e DATABASE_URL=postgresql://roombook:roombook@db:5432/roombook -e JWT_SECRET=ci-secret \
             roombook-api:${{ github.sha }}
-          for i in $(seq 30); do curl -sf localhost:3001/health && exit 0; sleep 2; done
-          docker logs api; exit 1
+          docker run -d --name web --network rb -p 3000:3000 roombook-web:${{ github.sha }}
+          ok=0
+          for i in $(seq 30); do curl -sf localhost:3001/health && ok=1 && break; sleep 2; done
+          [ "$ok" = 1 ] || { docker logs api; exit 1; }
+          for i in $(seq 30); do curl -sf -o /dev/null localhost:3000/login && exit 0; sleep 2; done
+          docker logs web; exit 1
