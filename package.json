@@ -33,7 +33,8 @@
     ],
     "overrides": {
       "effect@<3.22.1": "^3.22.1",
-      "deepmerge-ts@<8": "^8.0.0"
+      "deepmerge-ts@<8": "^8.0.0",
+      "postcss@<8.5.18": "^8.5.18"
     }
   }
 }
