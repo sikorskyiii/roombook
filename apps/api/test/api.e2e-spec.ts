@@ -243,6 +243,50 @@ describe('Bookings', () => {
   });
 });
 
+describe('Booking input and limits', () => {
+  const book = (token: string, roomId: number, startsAt: string, endsAt: string) =>
+    ctx.http().post('/bookings').set(bearer(token)).send({ roomId, startsAt, endsAt });
+
+  it.each([
+    ['no offset', '2030-03-12T10:00:00', '2030-03-12T11:00:00'],
+    ['date only', '2030-03-12', '2030-03-13'],
+  ])('TC-API-27: booking time without timezone (%s) → 400', async (_name, s, e) => {
+    await book(teacher.token, smallRoom, s, e).expect(400);
+  });
+
+  it('TC-API-28: booking time with explicit offset is stored as that instant', async () => {
+    const res = await book(
+      teacher.token,
+      smallRoom,
+      '2030-03-12T10:00:00+02:00',
+      '2030-03-12T11:00:00+02:00',
+    ).expect(201);
+    expect(res.body.startsAt).toBe(kyiv(12, 10));
+  });
+
+  it('TC-API-29: available rooms reject time without timezone → 400', async () => {
+    await ctx
+      .http()
+      .get('/rooms/available')
+      .query({ startsAt: '2030-03-12T10:00:00', endsAt: '2030-03-12T11:00:00' })
+      .set(bearer(teacher.token))
+      .expect(400);
+  });
+
+  it('TC-API-30: concurrent student bookings never exceed the active limit', async () => {
+    const racer = await createUser(ctx, 'racer@test.ua');
+    const results = await Promise.all(
+      [9, 11, 13, 15, 17].map((h) => book(racer.token, smallRoom, kyiv(13, h), kyiv(13, h + 1))),
+    );
+    const statuses = results.map((r) => r.status).sort();
+    expect(statuses).toEqual([201, 201, 422, 422, 422]);
+    const active = await ctx.prisma.booking.count({
+      where: { userId: racer.id, status: 'ACTIVE' },
+    });
+    expect(active).toBe(2);
+  });
+});
+
 describe('Security', () => {
   it('TC-SEC-01: security headers are set (helmet)', async () => {
     const res = await ctx.http().get('/health');
