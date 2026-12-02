@@ -1,0 +1,78 @@
+name: Nightly (load + DAST)
+
+on:
+  schedule:
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  load-and-dast:
+    name: k6 load test and OWASP ZAP scans
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @roombook/api exec prisma generate
+
+      - name: Start ephemeral environment
+        run: docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
+
+      - name: Seed database
+        env:
+          DATABASE_URL: postgresql://roombook:roombook@localhost:55432/roombook?schema=public
+        run: pnpm --filter @roombook/api db:seed
+
+      - name: k6 load test (50 VUs, p95 < 500 ms, errors < 1 %)
+        run: |
+          mkdir -p load/results
+          docker run --rm --network roombook_default -v "$PWD/load:/load" \
+            -e API_URL=http://api:3001 grafana/k6:1.3.0 \
+            run --summary-export /load/results/summary.json /load/load.js
+
+      - name: k6 summary
+        if: always()
+        run: |
+          node -e "
+          const s=require('./load/results/summary.json').metrics;
+          const d=s.http_req_duration, f=s.http_req_failed;
+          console.log('### k6 load test\n| metric | value |\n|---|---|');
+          console.log('| requests | '+s.http_reqs.count+' |');
+          console.log('| p(95) latency, ms | '+d['p(95)'].toFixed(1)+' |');
+          console.log('| avg latency, ms | '+d.avg.toFixed(1)+' |');
+          console.log('| failed requests | '+(f.value*100).toFixed(2)+' % |');
+          " >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: ZAP API scan (OpenAPI)
+        if: always()
+        run: |
+          mkdir -p zap/reports && chmod 777 zap/reports
+          docker run --rm --network roombook_default -v "$PWD/zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py \
+            -t http://api:3001/docs-json -f openapi -c rules-api.tsv -I \
+            -r reports/api-report.html -J reports/api-report.json
+
+      - name: ZAP baseline scan (web)
+        if: always()
+        run: |
+          docker run --rm --network roombook_default -v "$PWD/zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable zap-baseline.py \
+            -t http://web:3000 -c rules-web.tsv -I \
+            -r reports/web-report.html -J reports/web-report.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-reports
+          path: |
+            load/results
+            zap/reports
+          retention-days: 30

@@ -1,0 +1,8 @@
+10020	FAIL	(Anti-clickjacking header must be set)
+10021	FAIL	(X-Content-Type-Options must be set)
+10038	FAIL	(Content Security Policy must be set)
+10063	FAIL	(Permissions Policy must be set)
+10044	IGNORE	(Big redirect: / -> /rooms redirect, no sensitive data)
+10049	IGNORE	(Non-storable content: informational)
+10109	IGNORE	(Modern web application: informational)
+90004	IGNORE	(COEP: no cross-origin isolation needed, risk accepted)
