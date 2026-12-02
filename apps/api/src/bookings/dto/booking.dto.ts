@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsInt, IsISO8601, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsIsoDateTimeWithOffset } from '../../common/iso-date-time.decorator';
 
 export class CreateBookingDto {
   @ApiProperty({ example: 1 })
@@ -8,11 +9,11 @@ export class CreateBookingDto {
   roomId!: number;
 
   @ApiProperty({ example: '2030-03-05T08:00:00.000Z' })
-  @IsISO8601({ strict: true })
+  @IsIsoDateTimeWithOffset()
   startsAt!: string;
 
   @ApiProperty({ example: '2030-03-05T09:30:00.000Z' })
-  @IsISO8601({ strict: true })
+  @IsIsoDateTimeWithOffset()
   endsAt!: string;
 
   @ApiPropertyOptional({ example: 'Консультація з курсової' })
