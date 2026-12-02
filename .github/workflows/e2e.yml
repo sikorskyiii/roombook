@@ -1,0 +1,68 @@
+name: E2E
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  playwright:
+    name: Playwright (Chromium, Firefox, WebKit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @roombook/api exec prisma generate
+
+      - name: Start ephemeral environment (docker compose)
+        run: docker compose -f docker-compose.yml -f docker-compose.test.yml up -d --build --wait
+
+      - name: Seed database
+        env:
+          DATABASE_URL: postgresql://roombook:roombook@localhost:55432/roombook?schema=public
+        run: pnpm --filter @roombook/api db:seed
+
+      - name: Install browsers
+        run: pnpm --filter @roombook/e2e exec playwright install --with-deps chromium firefox webkit
+
+      - name: Smoke tests
+        run: pnpm --filter @roombook/e2e test:smoke
+
+      - name: Full E2E suite
+        run: pnpm --filter @roombook/e2e test
+
+      - name: Job summary
+        if: always()
+        run: |
+          node -e "
+          const fs=require('fs');const x=fs.readFileSync('e2e/test-results/junit.xml','utf8');
+          const m=x.match(/<testsuites[^>]*tests=\"(\d+)\"[^>]*failures=\"(\d+)\"[^>]*skipped=\"(\d+)\"[^>]*errors=\"(\d+)\"[^>]*time=\"([\d.]+)\"/);
+          if(m)console.log('### E2E\n| tests | failures | skipped | errors | time, s |\n|---|---|---|---|---|\n| '+m.slice(1).join(' | ')+' |');
+          " >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs api web
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 14
