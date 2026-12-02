@@ -35,6 +35,7 @@ jobs:
         run: |
           mkdir -p load/results
           docker run --rm --network roombook_default -v "$PWD/load:/load" \
+            --user "$(id -u):$(id -g)" \
             -e API_URL=http://api:3001 grafana/k6:1.3.0 \
             run --summary-export /load/results/summary.json /load/load.js
 
@@ -49,7 +50,7 @@ jobs:
           console.log('| p(95) latency, ms | '+d['p(95)'].toFixed(1)+' |');
           console.log('| avg latency, ms | '+d.avg.toFixed(1)+' |');
           console.log('| failed requests | '+(f.value*100).toFixed(2)+' % |');
-          " >> "$GITHUB_STEP_SUMMARY" || true
+          " >> "$GITHUB_STEP_SUMMARY"
 
       - name: ZAP API scan (OpenAPI)
         if: always()
