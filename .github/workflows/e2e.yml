@@ -66,3 +66,13 @@ jobs:
             e2e/playwright-report
             e2e/test-results
           retention-days: 14
+
+      - name: Allure report
+        if: always()
+        run: pnpm allure:report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: allure-report-e2e
+          path: allure-report
+          retention-days: 14
