@@ -1,7 +1,7 @@
 ---
 title: '[BUG-11] Паралельні запити дозволяють студенту перевищити ліміт у 2 активні бронювання'
 labels: bug,api,concurrency,severity:major,priority:P2,found-by:code-review
-fix:
+fix: 1baca63
 ---
 
 **Серйозність:** Major · **Пріоритет:** P2 · **Де виявлено:** ревʼю коду `BookingsService.create`, підтверджено API-тестом
@@ -20,3 +20,7 @@ fix:
 ### Фактичний результат
 
 Усі запити отримують 201, у студента 3+ активних бронювання. Кількість активних бронювань рахується до транзакції (`prisma.booking.count`), тому кожен паралельний запит бачить 0 і проходить перевірку (TOCTOU). Exclusion constraint захищає лише від перетину в одній аудиторії, ліміт на користувача він не покриває.
+
+### Виправлення
+
+Коміт https://github.com/sikorskyiii/roombook/commit/1baca63, PR https://github.com/sikorskyiii/roombook/pull/12. Регресію закривають API-тести TC-API-27…30.
