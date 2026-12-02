@@ -152,7 +152,7 @@ jobs:
           path: apps/api/coverage/e2e
       - name: Merge lcov reports
         run: |
-          node scripts/merge-lcov.mjs coverage/lcov.info | tee merged.json
+          node scripts/merge-lcov.mjs | tee merged.json
           node -e "const s=require('./merged.json');console.log('### Merged coverage\n- lines: '+s.lines+'%\n- branches: '+s.branches+'%')" >> "$GITHUB_STEP_SUMMARY"
       - name: SonarCloud scan
         if: env.SONAR_TOKEN != ''

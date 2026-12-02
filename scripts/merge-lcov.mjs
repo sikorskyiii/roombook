@@ -6,7 +6,7 @@ const sources = [
   { file: 'apps/api/coverage/e2e/lcov.info', prefix: 'apps/api' },
   { file: 'apps/web/coverage/lcov.info', prefix: 'apps/web' },
 ];
-const output = process.argv[2] ?? 'coverage/lcov.info';
+const output = 'coverage/lcov.info';
 
 const files = new Map();
 
