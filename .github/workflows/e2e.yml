@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -65,4 +65,14 @@ jobs:
           path: |
             e2e/playwright-report
             e2e/test-results
+          retention-days: 14
+
+      - name: Allure report
+        if: always()
+        run: pnpm allure:report
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: allure-report-e2e
+          path: allure-report
           retention-days: 14

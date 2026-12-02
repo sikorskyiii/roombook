@@ -4,7 +4,11 @@ module.exports = {
   testRegex: '.*\\.spec\\.ts$',
   transform: { '^.+\\.ts$': 'ts-jest' },
   moduleFileExtensions: ['js', 'json', 'ts'],
-  testEnvironment: 'node',
+  testEnvironment: 'allure-jest/node',
+  testEnvironmentOptions: {
+    resultsDir: require('path').join(__dirname, '../../allure-results'),
+    globalLabels: { epic: 'API · unit', layer: 'unit' },
+  },
   collectCoverageFrom: [
     '**/*.ts',
     '!main.ts',
