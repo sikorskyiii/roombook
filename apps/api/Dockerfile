@@ -15,7 +15,12 @@ RUN pnpm --filter @roombook/api exec prisma generate \
   && cp -r apps/api/dist apps/api/prisma /out/ \
   && cd /out && ./node_modules/.bin/prisma generate
 
-FROM base AS runtime
+FROM node:20-bookworm-slim AS runtime
+RUN apt-get update && apt-get upgrade -y \
+  && apt-get install -y --no-install-recommends openssl \
+  && rm -rf /var/lib/apt/lists/* \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build --chown=node:node /out ./
