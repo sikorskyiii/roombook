@@ -1,0 +1,69 @@
+name: Баг-репорт
+description: Дефект, знайдений тестами, сканерами або вручну
+title: '[BUG] '
+labels: [bug]
+body:
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Серйозність (severity)
+      options: [Critical, Major, Minor, Trivial]
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Пріоритет (priority)
+      options: [P1 — негайно, P2 — у поточній ітерації, P3 — коли буде час]
+    validations:
+      required: true
+  - type: dropdown
+    id: detected-by
+    attributes:
+      label: Де виявлено (стадія конвеєра)
+      options:
+        - Unit-тести
+        - API-тести (Supertest)
+        - E2E (Playwright)
+        - Навантажувальні (k6)
+        - SAST (CodeQL)
+        - SCA (pnpm audit)
+        - Сканування образу (Trivy)
+        - DAST (OWASP ZAP)
+        - Конфігурація CI
+        - Ручне тестування
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Середовище
+      placeholder: 'GitHub Actions ubuntu-latest / docker compose, Chrome 131, коміт abc1234'
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Кроки відтворення
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Очікуваний результат (ОР)
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Фактичний результат (ФР)
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Докази (лог, скриншот, звіт сканера)
