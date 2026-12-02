@@ -88,9 +88,31 @@ docker run --rm --network roombook_default -v "$PWD/load:/load" -e API_URL=http:
 docker run --rm --network roombook_default -v "$PWD/zap:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py -t http://api:3001/docs-json -f openapi -c rules-api.tsv -r reports/api-report.html
 ```
 
-| Workflow      | Коли              | Що робить                                                                  |
-| ------------- | ----------------- | -------------------------------------------------------------------------- |
-| `ci.yml`      | кожен PR і push   | lint, typecheck, unit, API-тести з PostgreSQL, Trivy, pnpm audit, gitleaks |
-| `codeql.yml`  | PR, push, щотижня | SAST (CodeQL)                                                              |
-| `e2e.yml`     | PR і push у main  | Playwright у Chromium, Firefox, WebKit на тимчасовому стеку                |
-| `nightly.yml` | щоночі            | k6 (p95 < 500 мс, помилки < 1 %), OWASP ZAP API scan і baseline            |
+| Workflow      | Коли              | Що робить                                                                                      |
+| ------------- | ----------------- | ---------------------------------------------------------------------------------------------- |
+| `ci.yml`      | кожен PR і push   | lint, typecheck, unit, API-тести з PostgreSQL, Allure, SonarCloud, Trivy, pnpm audit, gitleaks |
+| `codeql.yml`  | PR, push, щотижня | SAST (CodeQL)                                                                                  |
+| `e2e.yml`     | PR і push у main  | Playwright у Chromium, Firefox, WebKit на тимчасовому стеку, Allure                            |
+| `nightly.yml` | щоночі            | k6 (p95 < 500 мс, помилки < 1 %), OWASP ZAP API scan і baseline                                |
+
+## Звітність
+
+Усі набори тестів (jest для api і web, Playwright) пишуть результати в `allure-results/` у корені. Рівень тестів позначено міткою `epic`: API · unit, API · integration, Web · component, E2E · UI.
+
+```bash
+pnpm allure:report
+```
+
+```bash
+pnpm allure:open
+```
+
+У CI звіт публікується як артефакт `allure-report` (unit + API) і `allure-report-e2e`.
+
+Покриття для SonarCloud: `scripts/merge-lcov.mjs` об'єднує lcov з unit- і API-тестів api та компонентних тестів web в `coverage/lcov.info` зі шляхами від кореня репозиторію.
+
+```bash
+node scripts/merge-lcov.mjs
+```
+
+Аналіз SonarCloud запускається job `sonar`, якщо в репозиторії задано секрет `SONAR_TOKEN`; крок чекає на результат quality gate і падає, якщо його не пройдено.
