@@ -4,6 +4,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Ручний запуск публікує образи для гілки (демонстрація відкату, розділ 4.5)
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -192,9 +194,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build images
+        env:
+          # URL API вшивається у клієнтський бандл і CSP, тому образ для проду збирається тут
+          PROD_API_URL: ${{ vars.PROD_API_URL }}
         run: |
           docker build -f apps/api/Dockerfile -t roombook-api:${{ github.sha }} .
-          docker build -f apps/web/Dockerfile -t roombook-web:${{ github.sha }} .
+          docker build -f apps/web/Dockerfile -t roombook-web:${{ github.sha }} \
+            --build-arg NEXT_PUBLIC_API_URL="${PROD_API_URL:-http://localhost:3001}" .
       - name: Trivy scan (api)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -224,3 +230,43 @@ jobs:
           [ "$ok" = 1 ] || { docker logs api; exit 1; }
           for i in $(seq 30); do curl -sf -o /dev/null localhost:3000/login && exit 0; sleep 2; done
           docker logs web; exit 1
+      - name: Save scanned images
+        if: github.event_name != 'pull_request'
+        run: docker save roombook-api:${{ github.sha }} roombook-web:${{ github.sha }} | gzip -1 > images.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: images
+          path: images.tar.gz
+          retention-days: 1
+
+  publish:
+    name: Publish scanned images to GHCR
+    runs-on: ubuntu-latest
+    # Публікуємо лише після всіх quality gates: Trivy, SonarCloud, audit і gitleaks
+    needs: [docker, sonar, security]
+    # Лише main або ручний запуск; PR образів не публікують
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: images
+      - name: Push the same images that Trivy scanned
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          gunzip -c images.tar.gz | docker load
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          echo "### Published images" >> "$GITHUB_STEP_SUMMARY"
+          for app in api web; do
+            ref="ghcr.io/$owner/roombook-$app:$SHA"
+            docker tag "roombook-$app:$SHA" "$ref"
+            docker push "$ref"
+            digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$ref")
+            echo "- \`$ref\` → \`${digest#*@}\`" >> "$GITHUB_STEP_SUMMARY"
+          done
