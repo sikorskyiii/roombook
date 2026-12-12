@@ -7,6 +7,12 @@ export const SEED = {
   teacher: 'teacher@roombook.local',
 };
 
+// На проді немає сиду: smoke входить під службовим адміністратором із GitHub Secrets
+export const SMOKE_ADMIN = {
+  email: process.env.E2E_ADMIN_EMAIL ?? SEED.admin,
+  password: process.env.E2E_ADMIN_PASSWORD ?? SEED_PASSWORD,
+};
+
 const TZ = 'Europe/Kyiv';
 
 export const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
