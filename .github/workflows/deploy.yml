@@ -1,0 +1,168 @@
+name: Deploy
+
+# Shift-right: розгортання тих самих образів, що пройшли CI і Trivy,
+# post-deploy smoke проти проду та автоматичний відкат, якщо smoke впав.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Повний SHA коміту, образи якого CI вже опублікував у GHCR'
+        required: true
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy, smoke and rollback
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: >-
+      vars.RENDER_API_SERVICE_ID != '' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main'))
+    environment:
+      name: production
+      url: ${{ vars.PROD_WEB_URL }}
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || inputs.sha }}
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+      API_SERVICE: ${{ vars.RENDER_API_SERVICE_ID }}
+      WEB_SERVICE: ${{ vars.RENDER_WEB_SERVICE_ID }}
+      API_URL: ${{ vars.PROD_API_URL }}
+      WEB_URL: ${{ vars.PROD_WEB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: Resolve images
+        id: img
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid SHA: $SHA"; exit 1; }
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "api=ghcr.io/$owner/roombook-api:$SHA" >> "$GITHUB_OUTPUT"
+          echo "web=ghcr.io/$owner/roombook-web:$SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Verify CI passed for this commit (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&status=success" --jq '.total_count')
+          [ "$n" -gt 0 ] || { echo "No successful CI run for $SHA, refusing to deploy"; exit 1; }
+
+      - name: Pull images published by CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull -q "${{ steps.img.outputs.api }}"
+          docker pull -q "${{ steps.img.outputs.web }}"
+
+      - name: Remember current production images
+        id: prev
+        run: |
+          echo "api=$(scripts/deploy/render.sh current "$API_SERVICE")" >> "$GITHUB_OUTPUT"
+          echo "web=$(scripts/deploy/render.sh current "$WEB_SERVICE")" >> "$GITHUB_OUTPUT"
+
+      - name: Migrate database (prisma migrate deploy)
+        env:
+          DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+          ADMIN_EMAIL: ${{ secrets.SMOKE_ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.SMOKE_ADMIN_PASSWORD }}
+        run: |
+          docker run --rm -e DATABASE_URL "${{ steps.img.outputs.api }}" ./node_modules/.bin/prisma migrate deploy
+          docker run --rm -e DATABASE_URL -e ADMIN_EMAIL -e ADMIN_PASSWORD "${{ steps.img.outputs.api }}" node prisma/ensure-admin.js
+
+      - name: Deploy api and web to Render
+        id: deploy
+        run: |
+          echo "started=true" >> "$GITHUB_OUTPUT"
+          scripts/deploy/render.sh deploy "$API_SERVICE" "${{ steps.img.outputs.api }}"
+          scripts/deploy/render.sh deploy "$WEB_SERVICE" "${{ steps.img.outputs.web }}"
+
+      - name: Warm up (free tier cold start)
+        id: warmup
+        run: |
+          start=$(date +%s)
+          for url in "$API_URL/health" "$WEB_URL/login"; do
+            ok=0
+            for i in $(seq 18); do
+              if curl -sf -o /dev/null --max-time 30 "$url"; then ok=1; break; fi
+              echo "attempt $i: $url not ready"; sleep $((i < 6 ? 5 : 15))
+            done
+            [ "$ok" = 1 ] || { echo "$url did not become ready"; exit 1; }
+          done
+          echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter @roombook/e2e
+      - run: pnpm --filter @roombook/e2e exec playwright install --with-deps chromium
+
+      - name: Post-deploy smoke (health + Playwright @prod)
+        id: smoke
+        env:
+          E2E_ADMIN_EMAIL: ${{ secrets.SMOKE_ADMIN_EMAIL }}
+          E2E_ADMIN_PASSWORD: ${{ secrets.SMOKE_ADMIN_PASSWORD }}
+        run: |
+          curl -sf --max-time 10 "$API_URL/health" | tee /dev/stderr | jq -e '.status == "ok"' > /dev/null
+          pnpm --filter @roombook/e2e test:prod
+
+      - name: Roll back to previous images
+        id: rollback
+        if: failure() && steps.deploy.outputs.started == 'true'
+        run: |
+          [ -n "${{ steps.prev.outputs.api }}" ] && [ -n "${{ steps.prev.outputs.web }}" ] \
+            || { echo "No previous live images, nothing to roll back to"; exit 1; }
+          scripts/deploy/render.sh deploy "$API_SERVICE" "${{ steps.prev.outputs.api }}"
+          scripts/deploy/render.sh deploy "$WEB_SERVICE" "${{ steps.prev.outputs.web }}"
+          for i in $(seq 18); do
+            curl -sf --max-time 30 "$API_URL/health" && exit 0
+            sleep 10
+          done
+          echo "Health check still failing after rollback"; exit 1
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "### Deploy ${SHA:0:7}"
+            echo "| item | value |"
+            echo "|---|---|"
+            echo "| api image | \`${{ steps.img.outputs.api }}\` |"
+            echo "| web image | \`${{ steps.img.outputs.web }}\` |"
+            echo "| previous api | \`${{ steps.prev.outputs.api || 'none' }}\` |"
+            echo "| previous web | \`${{ steps.prev.outputs.web || 'none' }}\` |"
+            echo "| deploy | ${{ steps.deploy.outcome }} |"
+            echo "| warm-up, s | ${{ steps.warmup.outputs.seconds || '—' }} |"
+            echo "| smoke | ${{ steps.smoke.outcome }} |"
+            echo "| rollback | ${{ steps.rollback.outcome }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prod-smoke-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 30

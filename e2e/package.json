@@ -5,6 +5,7 @@
   "scripts": {
     "test": "playwright test",
     "test:smoke": "playwright test --grep @smoke --project chromium",
+    "test:prod": "playwright test --grep @prod --project chromium",
     "report": "playwright show-report",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit"

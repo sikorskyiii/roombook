@@ -1,9 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { API_URL } from '../playwright.config';
-import { SEED, SEED_PASSWORD, uid, uiLogin } from '../support/api';
+import { SEED, SEED_PASSWORD, SMOKE_ADMIN, uid, uiLogin } from '../support/api';
 
 test.describe('Автентифікація', () => {
-  test('TC-E2E-01 @smoke: API health і сторінка входу доступні', async ({ page, request }) => {
+  test('TC-E2E-01 @smoke @prod: API health і сторінка входу доступні', async ({
+    page,
+    request,
+  }) => {
     const health = await request.get(`${API_URL}/health`);
     expect(health.ok()).toBeTruthy();
     expect(await health.json()).toMatchObject({ status: 'ok' });
@@ -13,8 +16,8 @@ test.describe('Автентифікація', () => {
     await expect(page.getByRole('heading', { name: 'Вхід' })).toBeVisible();
   });
 
-  test('TC-E2E-02 @smoke: адміністратор входить і бачить меню адміна', async ({ page }) => {
-    await uiLogin(page, SEED.admin);
+  test('TC-E2E-02 @smoke @prod: адміністратор входить і бачить меню адміна', async ({ page }) => {
+    await uiLogin(page, SMOKE_ADMIN.email, SMOKE_ADMIN.password);
     const nav = page.getByRole('navigation', { name: 'Головне меню' });
     await expect(nav.getByRole('link', { name: 'Аудиторії' })).toBeVisible();
     await expect(nav).toContainText('адміністратор');
