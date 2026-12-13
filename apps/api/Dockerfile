@@ -21,7 +21,8 @@ RUN apt-get update && apt-get upgrade -y \
   && rm -rf /var/lib/apt/lists/* \
   && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
-ENV NODE_ENV=production
+ARG RELEASE=dev
+ENV NODE_ENV=production RELEASE=$RELEASE
 WORKDIR /app
 COPY --from=build --chown=node:node /out ./
 USER node
