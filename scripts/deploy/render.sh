@@ -9,8 +9,17 @@ API=https://api.render.com/v1
 : "${RENDER_API_KEY:?RENDER_API_KEY is not set}"
 
 call() {
-  curl -sS --fail-with-body --retry 3 --retry-all-errors \
-    -H "Authorization: Bearer $RENDER_API_KEY" -H 'Accept: application/json' "$@"
+  local body code
+  body=$(curl -sS --retry 3 --retry-all-errors -w '\n%{http_code}' \
+    -H "Authorization: Bearer $RENDER_API_KEY" -H 'Accept: application/json' "$@")
+  code=${body##*$'\n'}
+  body=${body%$'\n'*}
+  if [ "$code" -ge 400 ]; then
+    # Текст відповіді Render пояснює причину (напр. брак прав ключа), тому виводимо його в лог
+    echo "Render API returned HTTP $code: $body" >&2
+    return 1
+  fi
+  printf '%s\n' "$body"
 }
 
 current() {
