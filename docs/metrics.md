@@ -86,3 +86,27 @@ Unit-тести покривають бізнес-правила (`booking-rules
 SAST: CodeQL (security-extended, 103 правила) — 0 знахідок. SonarCloud — 21 знахідка на main: 8 справжніх (7 закрито в PR #13, 1 відкрита: S8786, regex у `RegisterForm.tsx`), 13 — прийнятий ризик або хибне спрацювання (облікові дані тимчасових тестових БД, `chmod` для каталогу звітів ZAP, property-тести з `fc.assert`). У PR #13 quality gate спершу не пройшов через 3 нові знахідки (S8707, S7637, S6506); після виправлень — Passed.
 
 Усі дефекти виявлено до злиття в main або на стадії до розгортання; unit- і E2E-тести дефектів не виявили, бо писалися разом з функціональністю і фіксують уже узгоджену поведінку.
+
+<!-- shift-right:start -->
+
+## Shift-right: розгортання і моніторинг проду
+
+Згенеровано `scripts/metrics-report.mjs` 2026-12-13 01:25 UTC за період від 2026-12-13. Прод: Render (Free) + Neon (Free).
+
+### Доступність (workflow «Uptime monitor», кожні 15 хв)
+
+Прогонів моніторингу ще немає.
+
+### Розгортання і відкати (workflow «Deploy»)
+
+Прогонів Deploy: 3; дійшли до Render: 2; успішних (smoke пройшов): 1; автоматичних відкатів: 1.
+
+| Дата (UTC)       | Коміт     | Спроба | Render  | Smoke   | Відкат  | Результат                                                                   |
+| ---------------- | --------- | ------ | ------- | ------- | ------- | --------------------------------------------------------------------------- |
+| 2026-12-13 01:17 | `66696ff` | 1      | success | success | skipped | [success](https://github.com/sikorskyiii/roombook/actions/runs/49050315926) |
+| 2026-12-13 00:46 | `c9ad0d2` | 2      | success | failure | success | [failure](https://github.com/sikorskyiii/roombook/actions/runs/49047457803) |
+| 2026-12-13 00:32 | `69ecdc6` | 2      | failure | skipped | failure | [failure](https://github.com/sikorskyiii/roombook/actions/runs/49046222292) |
+
+Спроба > 1 — перезапуск того самого прогону (GitHub показує лише останню спробу). Метрики DORA тут не обчислюються: розгортань замало для статистично значущих значень.
+
+<!-- shift-right:end -->
