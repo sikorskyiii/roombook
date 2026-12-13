@@ -1,0 +1,81 @@
+name: Uptime monitor
+
+# Shift-right: синтетичний моніторинг продового середовища.
+# Кожні 15 хв перевіряє /health API і сторінку входу, міряє час відгуку,
+# відокремлює холодний старт безкоштовного тарифу від справжньої відмови
+# і падає, якщо сервіс недоступний або повільніший за поріг.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: uptime-monitor
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Probe production
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: vars.PROD_API_URL != '' && vars.PROD_WEB_URL != ''
+    env:
+      API_URL: ${{ vars.PROD_API_URL }}
+      WEB_URL: ${{ vars.PROD_WEB_URL }}
+      # Поріг для «теплого» запиту; холодний старт Render Free (~1 хв) оцінюється окремо
+      THRESHOLD_MS: 2000
+      COLD_TIMEOUT_S: 90
+    steps:
+      - name: Probe endpoints
+        run: |
+          probe() { # name url → рядок JSON
+            local name=$1 url=$2 out code ms release cold=false attempt=1 first_ms= first_code=
+            rm -f /tmp/h; : > /tmp/h
+            # При помилці з'єднання curl однаково друкує «000 <час>»
+            out=$(curl -s -o /dev/null -D /tmp/h -w '%{http_code} %{time_total}' --max-time "$COLD_TIMEOUT_S" "$url") || true
+            code=$((10#${out% *})); ms=$(awk -v t="${out#* }" 'BEGIN{printf "%d", t*1000}')
+            # Повільна або невдала перша спроба: імовірно, сервіс прокидався. Повторюємо теплий запит
+            if [ "$code" -lt 200 ] || [ "$code" -ge 400 ] || [ "$ms" -gt "$THRESHOLD_MS" ]; then
+              cold=true; attempt=2; first_ms=$ms; first_code=$code
+              sleep 2
+              : > /tmp/h
+              out=$(curl -s -o /dev/null -D /tmp/h -w '%{http_code} %{time_total}' --max-time 30 "$url") || true
+              code=$((10#${out% *})); ms=$(awk -v t="${out#* }" 'BEGIN{printf "%d", t*1000}')
+            fi
+            release=$(tr -d '\r' < /tmp/h | awk -F': ' 'tolower($1)=="x-release"{print $2}')
+            ok=false
+            if [ "$code" -ge 200 ] && [ "$code" -lt 400 ] && [ "$ms" -le "$THRESHOLD_MS" ]; then ok=true; fi
+            jq -nc --arg name "$name" --arg url "$url" --argjson code "$code" --argjson ms "$ms" \
+              --argjson ok "$ok" --argjson cold "$cold" --argjson attempts "$attempt" \
+              --argjson first_ms "${first_ms:-null}" --argjson first_code "${first_code:-null}" \
+              --arg release "${release:-unknown}" \
+              '{name:$name,url:$url,ok:$ok,status:$code,ms:$ms,cold:$cold,attempts:$attempts,
+                first_ms:$first_ms,first_status:$first_code,release:$release}'
+          }
+          ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          api=$(probe api "$API_URL/health")
+          web=$(probe web "$WEB_URL/login")
+          jq -n --arg ts "$ts" --argjson api "$api" --argjson web "$web" \
+            '{timestamp:$ts, checks:[$api,$web]}' | tee uptime.json
+
+          {
+            echo "### Uptime probe $ts"
+            echo "| endpoint | status | time, ms | cold start | first attempt, ms | release | result |"
+            echo "|---|---|---|---|---|---|---|"
+            jq -r '.checks[] | "| \(.url) | \(.status) | \(.ms) | \(if .cold then "yes" else "no" end) | \(.first_ms // "—") | `\(.release[0:7])` | \(if .ok then "✅" else "❌" end) |"' uptime.json
+            echo
+            echo "Threshold: ${THRESHOLD_MS} ms for a warm request."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          jq -e 'all(.checks[]; .ok)' uptime.json > /dev/null \
+            || { echo "::error::Production check failed or exceeded ${THRESHOLD_MS} ms"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: uptime-${{ github.run_id }}
+          path: uptime.json
+          retention-days: 90
