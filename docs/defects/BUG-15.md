@@ -1,6 +1,6 @@
 ---
 title: '[BUG-15] Пароль smoke-адміністратора потрапляє в публічний артефакт Playwright'
-labels: bug,security,ci,severity:critical,priority:P1,found-by:deploy
+labels: bug,ci,security,severity:critical,priority:P1,found-by:deploy
 fix: 55c147e
 ---
 
