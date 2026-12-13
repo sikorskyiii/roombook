@@ -203,6 +203,19 @@ jobs:
           docker build -f apps/api/Dockerfile -t roombook-api:${{ github.sha }} --label "$src" .
           docker build -f apps/web/Dockerfile -t roombook-web:${{ github.sha }} --label "$src" \
             --build-arg NEXT_PUBLIC_API_URL="${PROD_API_URL:-http://localhost:3001}" .
+      - name: Verify API URL is baked into the web bundle
+        # NEXT_PUBLIC_API_URL вшивається під час збірки. Без цієї перевірки образ із localhost:3001
+        # пройшов Trivy і впав лише на post-deploy smoke (розділ 4.5)
+        if: vars.PROD_API_URL != ''
+        env:
+          PROD_API_URL: ${{ vars.PROD_API_URL }}
+        run: |
+          docker run --rm --entrypoint sh -e PROD_API_URL roombook-web:${{ github.sha }} -c '
+            grep -rqF "$PROD_API_URL" apps/web/.next/static \
+              || { echo "web bundle does not contain $PROD_API_URL"; exit 1; }
+            ! grep -qF "localhost:3001" apps/web/.next/routes-manifest.json \
+              || { echo "CSP connect-src still points to localhost:3001"; exit 1; }'
+          echo "Web bundle and CSP use $PROD_API_URL" >> "$GITHUB_STEP_SUMMARY"
       - name: Trivy scan (api)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
