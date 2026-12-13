@@ -18,4 +18,4 @@
 | [BUG-14](BUG-14.md) ([#26](https://github.com/sikorskyiii/roombook/issues/26)) | Після розгортання вхід іде на localhost:3001                   | Critical | P1       | Post-deploy smoke      | f704b79   | Closed (PR #22)      |
 | [BUG-15](BUG-15.md) ([#27](https://github.com/sikorskyiii/roombook/issues/27)) | Пароль smoke-адміна в артефакті Playwright                     | Critical | P1       | Артефакт smoke у проді | 55c147e   | Closed (PR #21)      |
 
-Життєвий цикл: New → Open → In progress → Fixed (коміт `fix(...)`) → Verified (зелений прогін CI зі стадією, яка виявила дефект) → Closed. Відкладені дефекти мають мітку `risk-accepted`.
+Життєвий цикл: New → Open → In progress → Fixed (коміт `fix(...)`) → Verified (зелений прогін CI зі стадією, яка виявила дефект) → Closed. Відкладені дефекти мають мітку `risk-accepted`. Дефекти розгортання BUG-13 – BUG-15 виправлено через pull request-и одразу після інцидентів, а issue для них оформлено після виправлення.
