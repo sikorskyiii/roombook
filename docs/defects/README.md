@@ -14,5 +14,8 @@
 | [BUG-10](BUG-10.md) ([#10](https://github.com/sikorskyiii/roombook/issues/10)) | Час без часового поясу зсувається                              | Major    | P1       | Ревʼю коду, API-тест | 11518a9   | Closed (PR #12)      |
 | [BUG-11](BUG-11.md) ([#11](https://github.com/sikorskyiii/roombook/issues/11)) | Паралельні запити обходять ліміт студента                      | Major    | P2       | Ревʼю коду, API-тест | 1baca63   | Closed (PR #12)      |
 | [BUG-12](BUG-12.md) ([#15](https://github.com/sikorskyiii/roombook/issues/15)) | Nightly: k6 не записує summary.json                            | Minor    | P3       | Конфігурація CI      | 7551edb   | Closed (PR #16)      |
+| [BUG-13](BUG-13.md) ([#25](https://github.com/sikorskyiii/roombook/issues/25)) | Ключу Render API бракує scope deploys.run                      | Major    | P1       | Розгортання в прод   | a71c159   | Closed (PR #20)      |
+| [BUG-14](BUG-14.md) ([#26](https://github.com/sikorskyiii/roombook/issues/26)) | Після розгортання вхід іде на localhost:3001                   | Critical | P1       | Post-deploy smoke    | f704b79   | Closed (PR #22)      |
+| [BUG-15](BUG-15.md) ([#27](https://github.com/sikorskyiii/roombook/issues/27)) | Пароль smoke-адміна в артефакті Playwright                     | Critical | P1       | Артефакт smoke       | 55c147e   | Closed (PR #21)      |
 
-Життєвий цикл: New → Open → In progress → Fixed (коміт `fix(...)`) → Verified (зелений прогін CI зі стадією, яка виявила дефект) → Closed. Відкладені дефекти мають мітку `risk-accepted`.
+Життєвий цикл: New → Open → In progress → Fixed (коміт `fix(...)`) → Verified (зелений прогін CI зі стадією, яка виявила дефект) → Closed. Відкладені дефекти мають мітку `risk-accepted`. Дефекти розгортання BUG-13 – BUG-15 виправлено через pull request-и одразу після інцидентів, а issue для них оформлено після виправлення.

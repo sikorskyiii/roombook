@@ -65,8 +65,15 @@ const okRuns = monitorRuns.filter((r) => r.conclusion === 'success').length;
 const deployRuns = runsOf('deploy.yml').filter((r) => r.conclusion !== 'skipped');
 const deploys = deployRuns.map((run) => {
   const [job] = gh(`repos/${repo}/actions/runs/${run.id}/jobs`)[0].jobs;
-  const step = (name) => job?.steps.find((s) => s.name.startsWith(name))?.conclusion ?? 'skipped';
+  const stepOf = (name) => job?.steps.find((s) => s.name.startsWith(name));
+  const step = (name) => stepOf(name)?.conclusion ?? 'skipped';
+  const minutes = (a, b) => (a && b ? (new Date(b) - new Date(a)) / 60000 : null);
   return {
+    event: run.event === 'workflow_dispatch' ? 'вручну' : 'після CI',
+    // від коміту, що потрапив у main (коміт злиття), до кінця успішного розгортання
+    leadMin: minutes(run.head_commit?.timestamp, run.updated_at),
+    // скільки нова версія працювала в проді до завершення відкату
+    badMin: minutes(stepOf('Deploy api and web')?.completed_at, stepOf('Roll back')?.completed_at),
     id: run.id,
     url: run.html_url,
     sha: run.head_sha.slice(0, 7),
@@ -130,19 +137,37 @@ lines.push(
     `успішних (smoke пройшов): ${deploys.filter((d) => d.conclusion === 'success').length}; ` +
     `автоматичних відкатів: ${rollbacks.length}.`,
   '',
-  '| Дата (UTC) | Коміт | Спроба | Render | Smoke | Відкат | Результат |',
-  '| ---------- | ----- | ------ | ------ | ----- | ------ | --------- |',
+  '| Дата (UTC) | Запуск | Коміт | Спроба | Render | Smoke | Відкат | Результат |',
+  '| ---------- | ------ | ----- | ------ | ------ | ----- | ------ | --------- |',
 );
 for (const d of deploys) {
   lines.push(
-    `| ${d.date.replace('T', ' ').slice(0, 16)} | \`${d.sha}\` | ${d.attempt} | ${d.deploy} | ${d.smoke} | ${d.rollback} | [${d.conclusion}](${d.url}) |`,
+    `| ${d.date.replace('T', ' ').slice(0, 16)} | ${d.event} | \`${d.sha}\` | ${d.attempt} | ${d.deploy} | ${d.smoke} | ${d.rollback} | [${d.conclusion}](${d.url}) |`,
   );
 }
+// Орієнтовні DORA: лише автоматичні розгортання після CI (ручний запуск — демонстрація з навмисним дефектом)
+const auto = deploys.filter((d) => d.event === 'після CI' && d.deploy === 'success');
+const ok = auto.filter((d) => d.conclusion === 'success');
+const failedAuto = auto.filter((d) => d.conclusion !== 'success');
+const med = (xs) => quantile(xs.filter(Number.isFinite), 0.5);
+const r1 = (v) => (v == null ? '—' : v.toFixed(1));
 lines.push(
   '',
   'Спроба > 1 — перезапуск того самого прогону (GitHub показує лише останню спробу). ' +
-    'Метрики DORA тут не обчислюються: розгортань замало для статистично значущих значень.',
+    'Для ручного запуску (workflow_dispatch) у стовпчику «Коміт» стоїть коміт main, з якого запущено workflow; розгорнутий SHA задано вхідним параметром і видно в Job Summary прогону.',
   '',
+  '#### Орієнтовні метрики DORA',
+  '',
+  'Пораховано лише за автоматичними розгортаннями після CI, що дійшли до Render; вибірка мала, тож значення орієнтовні.',
+  '',
+  `- Частота розгортань: ${ok.length} успішних` +
+    (ok.length
+      ? ` (${ok.at(-1).date.replace('T', ' ').slice(0, 16)} – ${ok[0].date.replace('T', ' ').slice(0, 16)} UTC)`
+      : '') +
+    '.',
+  `- Час виконання змін (коміт злиття → кінець розгортання), медіана: ${r1(med(ok.map((d) => d.leadMin)))} хв.`,
+  `- Частка невдалих змін: ${failedAuto.length} з ${auto.length} (${pct(failedAuto.length, auto.length)} %).`,
+  `- Час роботи невдалої версії до завершення відкату, медіана: ${r1(med(rollbacks.map((d) => d.badMin)))} хв.`,
   END,
 );
 
