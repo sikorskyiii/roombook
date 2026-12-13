@@ -8,7 +8,13 @@ import type {
   Violation,
 } from './types';
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+// DEMO (розділ 4.5): навмисний дефект для демонстрації автоматичного відкату. НЕ МЕРДЖИТИ.
+// Схема примусово змінюється на http:. Локально й у CI (http://localhost) нічого не змінюється,
+// а на HTTPS-проді браузер блокує запити як mixed content — вхід ламається, smoke падає.
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001').replace(
+  /^https:/,
+  'http:',
+);
 const TOKEN_KEY = 'roombook.token';
 
 export class ApiError extends Error {
