@@ -25,6 +25,11 @@ describe('Health', () => {
     const res = await ctx.http().get('/health').expect(200);
     expect(res.body).toMatchObject({ status: 'ok', info: { database: { status: 'up' } } });
   });
+
+  it('TC-API-31: every response carries X-Release (image version for post-deploy checks)', async () => {
+    const res = await ctx.http().get('/health').expect(200);
+    expect(res.headers['x-release']).toBe(process.env.RELEASE ?? 'dev');
+  });
 });
 
 describe('Auth', () => {

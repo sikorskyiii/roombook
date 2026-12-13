@@ -6,7 +6,8 @@ COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile --filter @roombook/web... --ignore-scripts
 COPY apps/web apps/web
 ARG NEXT_PUBLIC_API_URL=http://localhost:3001
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL NEXT_TELEMETRY_DISABLED=1
+ARG RELEASE=dev
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL RELEASE=$RELEASE NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --filter @roombook/web build
 
 FROM node:20-bookworm-slim AS runtime

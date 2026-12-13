@@ -110,6 +110,20 @@ jobs:
           done
           echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
 
+      - name: Wait until production serves the new release
+        # Після статусу live Render може ще кілька секунд віддавати старий екземпляр;
+        # smoke має перевіряти саме новий образ (X-Release = SHA коміту)
+        run: |
+          for url in "$API_URL/health" "$WEB_URL/login"; do
+            ok=0
+            for i in $(seq 36); do
+              got=$(curl -s -o /dev/null -D - --max-time 30 "$url" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-release"{print $2}')
+              if [ "$got" = "$SHA" ]; then ok=1; break; fi
+              echo "attempt $i: $url serves release '${got:-none}'"; sleep 5
+            done
+            [ "$ok" = 1 ] || { echo "$url still does not serve $SHA"; exit 1; }
+          done
+
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@v4
         with:
