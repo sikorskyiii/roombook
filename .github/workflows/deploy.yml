@@ -162,7 +162,9 @@ jobs:
         if: always()
         with:
           name: prod-smoke-report
+          # Лише junit і скриншоти (пароль на них замаскований). Trace і error-context.md
+          # містять введені значення полів, тож для проду їх не зберігаємо
           path: |
-            e2e/playwright-report
-            e2e/test-results
+            e2e/test-results/junit.xml
+            e2e/test-results/**/*.png
           retention-days: 30
